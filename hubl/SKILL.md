@@ -5,8 +5,8 @@ compatibility: "HubSpot CMS Hub (all tiers). Some functions (HubDB, CRM objects)
 license: MIT
 metadata:
     author: georgestephanis
-    version: "1.1"
-    written: "2026-06-09"
+    version: "1.2"
+    written: "2026-12-03"
     written_against:
         hubspot-cms-vscode: "1.7.4"
 ---
@@ -505,11 +505,11 @@ CRM object type names are case-sensitive except for HubSpot built-ins (`contact`
 
 {# Dates #}
 {% set today = today() %}
-{{ today | date_to_format("MMMM d, yyyy") }}
-{{ now() }}  {# Unix timestamp #}
-{{ to_local_time(content.publish_date) | date_to_format("yyyy-MM-dd HH:mm") }}
+{{ today | format_date("MMMM d, yyyy") }}
+{{ unixtimestamp() }}  {# current time, epoch milliseconds (there is no now()) #}
+{{ to_local_time(content.publish_date) }}  {# datetime in the portal's timezone #}
 {% set d = strtodate("2025-12-01", "yyyy-MM-dd") %}
-{% set dt = strtotime("2025-12-01 09:00", "yyyy-MM-dd HH:mm") %}
+{% set dt = strtotime("2025-12-01 09:00 +0000", "yyyy-MM-dd HH:mm Z") %}  {# format must include a zone, or it returns nothing #}
 
 {# Geo distance (standalone, not just HQL) #}
 {{ geo_distance(row.location_col, 37.77, -122.41, "MI") }}
@@ -603,12 +603,14 @@ Filters transform values with the pipe syntax: `{{ value | filter_name(args) }}`
 **Date:**
 
 ```hubl
-{{ content.publish_date | date_to_format("MMMM d, yyyy") }}   → June 9, 2026
-{{ content.publish_date | date_to_format("yyyy-MM-dd HH:mm:ss") }}
-{{ start | between_times(end) }}   {# duration string between two timestamps #}
+{{ content.publish_date | format_date("MMMM d, yyyy") }}            → June 9, 2026
+{{ content.publish_date | format_date("long") }}                    {# short / medium / long / full presets #}
+{{ content.publish_date | format_datetime("yyyy-MM-dd HH:mm:ss") }}
+{{ content.publish_date | format_time("h:mm a") }}
+{{ start | between_times(end, "days") }}   {# whole units between two times; the unit is required #}
 ```
 
-Date format uses Java `SimpleDateFormat` patterns. Common tokens: `yyyy` year, `MM` month, `dd` day, `HH` 24h hour, `mm` minute, `ss` second, `a` AM/PM.
+`format_date`, `format_datetime` and `format_time` take an optional timezone and locale after the format, and default to the portal's language (month names come out localized). There is **no `date_to_format` filter**: HubSpot treats it as an unknown filter and prints nothing. Date format uses Java `SimpleDateFormat` patterns. Common tokens: `yyyy` year, `MM` month, `dd` day, `HH` 24h hour, `mm` minute, `ss` second, `a` AM/PM.
 
 **Number:**
 
@@ -776,7 +778,7 @@ Hi {{ contact.firstname | default("there") }},
 - [ ] `for` loops have `{% else %}` fallbacks for empty sequences where appropriate.
 - [ ] HubDB queries are within the 10-call-per-render limit.
 - [ ] `export_to_template_context` modules are not inside DnD areas.
-- [ ] Date formats use `date_to_format` with Java `SimpleDateFormat` patterns (not deprecated `datetimeformat`/strftime patterns).
+- [ ] Dates use `format_date` / `format_datetime` / `format_time` with Java `SimpleDateFormat` patterns (not deprecated `datetimeformat`/strftime patterns, and not `date_to_format`, which doesn't exist).
 - [ ] Email templates include `{{ unsubscribe_section }}` (required by CAN-SPAM).
 - [ ] CRM object types that require membership gating are only used on password-protected pages.
 
@@ -789,7 +791,8 @@ Hi {{ contact.firstname | default("there") }},
 | Extra blank lines in rendered HTML | Missing whitespace control | Add `-` to `{%- tag -%}` delimiters |
 | HubDB returns no results | Table in draft mode, wrong name | Publish the table; confirm table ID/name in HubDB UI |
 | `export_to_template_context` not working | Module is inside a DnD area | Move the module to a static section |
-| Date format shows wrong output | Using strftime patterns with `date_to_format` | Switch to Java patterns: `yyyy`, `MM`, `dd`, `HH`, `mm` |
+| Date prints nothing | `date_to_format` or `now()` (neither exists), `strtotime` format without a zone, or `between_times` without a unit | Use `format_date`/`format_datetime`, `unixtimestamp()`, a `Z` in the `strtotime` format, `between_times(end, "days")` |
+| Date format shows wrong output | strftime patterns (`%Y`) in `format_date` | Switch to Java patterns: `yyyy`, `MM`, `dd`, `HH`, `mm` |
 | `{{ value }}` printed literally | Wrapped in `{% raw %}` | Remove the `raw` block |
 | CRM query returns 0 on public page | Built-in CRM object type on unprotected page | Restrict page with password or Membership; only `product` and custom objects are public |
 | `namespace()` variable not updating inside loop | Using `set` directly instead of `set ns.key` | Use `{% set ns = namespace(...) %}` and update with `{% set ns.key = value %}` |
