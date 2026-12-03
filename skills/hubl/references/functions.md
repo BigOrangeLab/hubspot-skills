@@ -35,7 +35,7 @@ All function signatures sourced from the HubSpot VSCode extension's API-generate
 | `crm_property_definition` | `crm_property_definition(object_type, property_name)` | Property definition (label, type, options) for one property |
 | `crm_property_definitions` | `crm_property_definitions(object_type, property_name?)` | Definitions for multiple (or all) properties on an object type |
 
-**HQL filter operators:** `eq` (default), `neq`, `lt`, `lte`, `gt`, `gte`, `is_null`, `not_null`, `in`, `not_in`, `contains` (multi-value properties only).
+**HQL filter operators:** `eq` (default), `neq`, `lt`, `lte`, `gt`, `gte`, `is_null`, `not_null`, `in`, `nin`, `contains` (multi-value properties only). These are the CRM operators; HubDB's list differs: see [HubDB queries](../SKILL.md#9-hubdb-queries).
 
 **Security:** On public pages, only `product` and portal-specific custom objects are accessible. All other built-in objects require password or Membership protection.
 
@@ -88,10 +88,10 @@ All function signatures sourced from the HubSpot VSCode extension's API-generate
 
 | Function | Signature | Description |
 |---|---|---|
-| `today` | `today()` | Start-of-day timestamp in the portal's timezone |
+| `today` | `today(timezone?)` | Midnight at the start of today, in **UTC** unless a zone is given (`today("America/New_York")`). The portal's timezone is not used |
 | `unixtimestamp` | `unixtimestamp()` / `unixtimestamp(date)` | Current time (or a date) as epoch milliseconds. There is no `now()` function. |
 | `to_local_time` | `to_local_time(date)` | Convert a timestamp to a datetime in the portal's timezone (prints like `2026-12-03 19:00:00`) |
-| `strtodate` | `strtodate(dateString, dateFormat)` | Parse a date string into a date object (Java `SimpleDateFormat` patterns) |
+| `strtodate` | `strtodate(dateString, dateFormat)` | Parse a date string into a date at midnight UTC (Java patterns, or strftime if the format has `%`). No time of day or zone needed. Also a filter: `"2025-12-01"\|strtodate("yyyy-MM-dd")` |
 | `strtotime` | `strtotime(datetimeString, datetimeFormat)` | Parse a datetime string into a datetime object. The format must include a zone (`Z`, `XXX`); without one it returns nothing. |
 
 **Date format patterns (Java `SimpleDateFormat`):** `yyyy` year · `MM` month · `dd` day · `HH` 24h hour · `hh` 12h hour · `mm` minute · `ss` second · `a` AM/PM · `MMMM` full month name · `EEE` short weekday.
