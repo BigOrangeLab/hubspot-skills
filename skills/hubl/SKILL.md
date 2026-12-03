@@ -5,7 +5,7 @@ compatibility: "HubSpot CMS Hub (all tiers). Some functions (HubDB, CRM objects)
 license: MIT
 metadata:
     author: georgestephanis
-    version: "1.2"
+    version: "1.3"
     written: "2026-12-03"
     written_against:
         hubspot-cms-vscode: "1.7.4"
@@ -168,9 +168,17 @@ For the complete variable reference (content, request, blog, email, page_meta, s
   {{ loop.last }}     {# true on last iteration #}
   {{ loop.length }}   {# total items #}
   {{ item.name }}{% if not loop.last %}, {% endif %}
-{% else %}
-  <p>No items found.</p>  {# rendered when sequence is empty #}
 {% endfor %}
+```
+
+There is **no `for … else`** in HubL. An `{% else %}` inside a `for` loop is ignored and the text after it becomes part of the loop body, so it prints on every pass and never for an empty list. Wrap the loop in an `if` instead:
+
+```hubl
+{% if items %}
+  {% for item in items %}{{ item.name }}{% endfor %}
+{% else %}
+  <p>No items found.</p>
+{% endif %}
 ```
 
 **Break and continue inside loops:**
@@ -183,24 +191,19 @@ For the complete variable reference (content, request, blog, email, page_meta, s
 {% endfor %}
 ```
 
+`break` and `continue` skip the rest of the loop body, but the tag they sit in still finishes: in `{% if x %}{% continue %}after{% endif %}`, `after` prints. Outside a `for` loop they make HubSpot serve a blank page.
+
 **Cycle** — print rotating values inside a loop (useful for zebra-striping):
 
 ```hubl
 {% for item in items %}
-  <tr class="{% cycle 'odd', 'even' %}">
+  <tr class="{% cycle 'odd','even' %}">
     <td>{{ item.name }}</td>
   </tr>
 {% endfor %}
 ```
 
-**Flip** — output two blocks in normal or reversed order based on a condition:
-
-```hubl
-{% flip %}
-  <div class="primary">...</div>
-  <div class="secondary">...</div>
-{% endflip %}
-```
+Write the values **without spaces** between them. `{% cycle 'odd', 'even' %}` (with a space after the comma) is a syntax error that makes HubSpot serve a blank page.
 
 **Do tag** — execute side-effecting expressions without printing:
 
@@ -398,9 +401,9 @@ HubDB is HubSpot's structured-data table system. Requires Content Hub Profession
 {{ meta.name }} has {{ meta.row_count }} rows.
 ```
 
-HQL filter operators: `eq` (default), `neq`, `lt`, `lte`, `gt`, `gte`, `is_null`, `not_null`, `in`, `not_in`.
+HubDB filter operators (`column__operator=value`): `eq` (default), `ne` (or `neq`), `lt`, `lte`, `gt`, `gte`, `is_null`, `not_null`, `in`, `nin`, `contains` (case-sensitive), `icontains`, `startswith`, `like`, `not_like`. There is **no `not_in` and no `range`**: HubSpot reads the suffix as part of the column name, and the call returns nothing. Use `nin`, or `col__gte=1&col__lte=5`.
 
-**Rate limit:** `hubdb_table_rows()` is limited to 10 calls per template render.
+**Call limit:** HubSpot documents a limit of 10 calls per page (and per email) for `hubdb_table_rows`, `hubdb_table_row` and `hubdb_table`. Template previews don't enforce it, so a page can look fine in preview; stay under it.
 
 ---
 
@@ -504,7 +507,7 @@ CRM object type names are case-sensitive except for HubSpot built-ins (`contact`
 {% if color_contrast("#fff", "#333", "AA") %}Passes WCAG AA{% endif %}
 
 {# Dates #}
-{% set today = today() %}
+{% set today = today() %}  {# midnight UTC, even on a portal in another zone; today("America/New_York") for local #}
 {{ today | format_date("MMMM d, yyyy") }}
 {{ unixtimestamp() }}  {# current time, epoch milliseconds (there is no now()) #}
 {{ to_local_time(content.publish_date) }}  {# datetime in the portal's timezone #}
@@ -585,7 +588,7 @@ Filters transform values with the pipe syntax: `{{ value | filter_name(args) }}`
 {{ "HELLO" | lower }}                      → hello
 {{ "hello" | upper }}                      → HELLO
 {{ "  hello  " | trim }}                   → hello
-{{ "hello world" | truncate(5, "…") }}     → hello…
+{{ "hello world" | truncate(5, true, "…") }}  → hello…   {# 2nd argument is killwords; truncate(5, "…") gives "h..." #}
 {{ html | truncatehtml(200, "…", false) }}
 {{ "<b>hi</b>" | striptags }}              → hi
 {{ "hello world" | replace("world", "HubSpot") }}
@@ -627,7 +630,7 @@ Filters transform values with the pipe syntax: `{{ value | filter_name(args) }}`
 
 ```hubl
 {{ items | sort }}
-{{ items | sort(attribute="name") }}
+{{ items | sort(false, false, "name") }}   {# reverse, case_sensitive, attribute: by position (see note below) #}
 {{ items | reverse | list }}
 {{ items | unique | list }}
 {{ items | first }}
@@ -642,13 +645,15 @@ Filters transform values with the pipe syntax: `{{ value | filter_name(args) }}`
 {{ items | batch(3) }}         {# groups of 3 #}
 {{ items | shuffle }}
 {{ items | sum(attribute="price") }}
-{{ items | min(attribute="price") }}
-{{ items | max(attribute="price") }}
+{{ items | map(attribute="price") | sort | first }}   {# lowest price: there are no min/max filters #}
+{{ items | map(attribute="price") | sort | last }}    {# highest price #}
 {{ items | union(other_list) | list }}
 {{ my_dict | attr("key") }}
-{{ my_dict | list }}           {# keys only #}
+{{ my_dict.keys() | list }}    {# keys; my_dict | list is a one-item list holding the dict #}
 {{ value | pprint }}           {# debug dump #}
 ```
+
+**Pass filter arguments by position.** Most filters ignore keyword names and take keyword values in the order written. `items | sort(attribute="name")` passes `"name"` as `reverse` and doesn't sort by name; `join(attribute="name")` uses `"name"` as the separator. Keyword names do work for `map`, `selectattr`/`rejectattr`, `select`, `sum`, `default` (`default_value`, `truthy`), `truncatehtml`, the date filters and HubSpot's own filters such as `format_currency_value`.
 
 ---
 
@@ -694,12 +699,14 @@ Filters transform values with the pipe syntax: `{{ value | filter_name(args) }}`
 | `is containingall([x,y])` | List contains all of `x`, `y` |
 | `is in(list)` | Value is in the iterable |
 | `is equalto(x)` / `is eq(x)` | Equals `x` |
-| `is ne(x)` / `is notequalto(x)` | ≠ x |
+| `is ne(x)` | ≠ x |
 | `is gt(x)` / `is greaterthan(x)` | > x |
 | `is ge(x)` | ≥ x |
 | `is lt(x)` / `is lessthan(x)` | < x |
 | `is le(x)` | ≤ x |
 | `is sameas(x)` | Same object identity |
+
+There is no `notequalto`, `lte` or `gte` test. An unknown test makes the expression render nothing.
 
 ---
 
@@ -775,8 +782,10 @@ Hi {{ contact.firstname | default("there") }},
 
 - [ ] Template renders without `Rendering error` in the Design Manager preview.
 - [ ] Whitespace/newlines around `{%- -%}` blocks look correct in rendered HTML source.
-- [ ] `for` loops have `{% else %}` fallbacks for empty sequences where appropriate.
-- [ ] HubDB queries are within the 10-call-per-render limit.
+- [ ] No `{% else %}` inside a `for` loop; empty lists are handled with `{% if items %}…{% else %}…{% endif %}` around the loop.
+- [ ] `{% cycle %}` values have no spaces between them (`'odd','even'`).
+- [ ] Filter arguments are passed by position (`sort(false, false, "name")`), except for filters that take keyword names.
+- [ ] HubDB calls stay within HubSpot's documented 10 per page (previews don't enforce it).
 - [ ] `export_to_template_context` modules are not inside DnD areas.
 - [ ] Dates use `format_date` / `format_datetime` / `format_time` with Java `SimpleDateFormat` patterns (not deprecated `datetimeformat`/strftime patterns, and not `date_to_format`, which doesn't exist).
 - [ ] Email templates include `{{ unsubscribe_section }}` (required by CAN-SPAM).
@@ -787,7 +796,11 @@ Hi {{ contact.firstname | default("there") }},
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `Variable "X" could not be resolved` | Variable name typo or not in scope | Use `{{ request \| pprint }}` or `{{ content \| pprint }}` to inspect available keys |
-| Blank output from `for` loop | Empty sequence, no `{% else %}` | Add `{% else %}<p>No results.</p>{% endfor %}` |
+| Text meant for an empty list prints on every loop pass | `{% else %}` inside `for` (HubL has no `for … else`) | Move the fallback into `{% if items %}…{% else %}…{% endif %}` around the loop |
+| Whole page is blank (HTTP 200, no content) | `{% cycle 'a', 'b' %}` with a space, `{% break %}`/`{% continue %}` outside a loop, or `{% set a, b = some_list %}` | `{% cycle 'a','b' %}`; keep `break`/`continue` inside `for`; `{% set a, b = x, y %}` |
+| List isn't sorted by the attribute | `sort(attribute="name")`: the keyword name is ignored | `sort(false, false, "name")` |
+| `{% flip %}` content missing | HubSpot renders nothing for `flip` | Don't use it |
+| HubDB query returns nothing | `not_in` or `range` operator (neither exists) | `nin`; `col__gte=…&col__lte=…` |
 | Extra blank lines in rendered HTML | Missing whitespace control | Add `-` to `{%- tag -%}` delimiters |
 | HubDB returns no results | Table in draft mode, wrong name | Publish the table; confirm table ID/name in HubDB UI |
 | `export_to_template_context` not working | Module is inside a DnD area | Move the module to a static section |
