@@ -89,10 +89,10 @@ All function signatures sourced from the HubSpot VSCode extension's API-generate
 | Function | Signature | Description |
 |---|---|---|
 | `today` | `today()` | Start-of-day timestamp in the portal's timezone |
-| `now` | `now()` (via `unixtimestamp()`) | Current Unix timestamp |
-| `to_local_time` | `to_local_time(date)` | Convert a Unix timestamp to the portal's local timezone |
+| `unixtimestamp` | `unixtimestamp()` / `unixtimestamp(date)` | Current time (or a date) as epoch milliseconds. There is no `now()` function. |
+| `to_local_time` | `to_local_time(date)` | Convert a timestamp to a datetime in the portal's timezone (prints like `2026-12-03 19:00:00`) |
 | `strtodate` | `strtodate(dateString, dateFormat)` | Parse a date string into a date object (Java `SimpleDateFormat` patterns) |
-| `strtotime` | `strtotime(datetimeString, datetimeFormat)` | Parse a datetime string into a datetime object |
+| `strtotime` | `strtotime(datetimeString, datetimeFormat)` | Parse a datetime string into a datetime object. The format must include a zone (`Z`, `XXX`); without one it returns nothing. |
 
 **Date format patterns (Java `SimpleDateFormat`):** `yyyy` year · `MM` month · `dd` day · `HH` 24h hour · `hh` 12h hour · `mm` minute · `ss` second · `a` AM/PM · `MMMM` full month name · `EEE` short weekday.
 
